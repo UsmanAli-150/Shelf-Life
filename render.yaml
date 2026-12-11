@@ -1,0 +1,33 @@
+# Render Blueprint: the ShelfLife API + a PostgreSQL database (Sania).
+# Render dashboard -> New -> Blueprint -> pick this repo.
+# No secrets are stored in this file: Render generates JWT_SECRET itself,
+# and you type CLIENT_ORIGIN (your Vercel address) when it asks.
+services:
+  - type: web
+    name: shelflife-group-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm ci
+    # create/update the tables, add demo data only to an empty database, then start
+    startCommand: npm run migrate && npm run seed:if-empty && npm start
+    healthCheckPath: /api/ping
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: shelflife-group-db
+          property: connectionString
+      - key: DB_SSL
+        value: "false"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_ORIGIN
+        sync: false
+
+databases:
+  - name: shelflife-group-db
+    plan: free
+    databaseName: shelflife_group
+    user: shelflife
