@@ -35,6 +35,15 @@ class IReservationRepository {
    */
   async findExpiredForUpdate(now, limit) { throw notImplemented('IReservationRepository', 'findExpiredForUpdate'); }
 
+  /**
+   * Holds that look expired, WITHOUT locking them. Cleanup uses this first to learn
+   * which products to lock; it then locks each hold and checks it again.
+   */
+  async findExpiredCandidates(now, limit) { throw notImplemented('IReservationRepository', 'findExpiredCandidates'); }
+
+  /** One hold, locked (FOR UPDATE). Always lock the product row BEFORE the hold row. */
+  async findByIdForUpdate(id) { throw notImplemented('IReservationRepository', 'findByIdForUpdate'); }
+
   async update(id, patch) { throw notImplemented('IReservationRepository', 'update'); }
 }
 

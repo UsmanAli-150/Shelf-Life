@@ -9,13 +9,11 @@ import { createOrder } from '../features/orders/ordersSlice';
 import { money } from '../lib/format';
 
 const METHODS = [
-  { id: 'card', label: 'Debit / Credit Card', icon: CreditCard, note: 'Visa or Mastercard' },
-  { id: 'jazzcash', label: 'JazzCash', icon: Smartphone, note: 'Mobile wallet' },
-  { id: 'easypaisa', label: 'EasyPaisa', icon: Wallet, note: 'Mobile wallet' },
+  { id: 'card', label: 'Card (demo)', icon: CreditCard, note: 'Simulated: no card details needed' },
+  { id: 'jazzcash', label: 'JazzCash (demo)', icon: Smartphone, note: 'Simulated wallet' },
+  { id: 'easypaisa', label: 'EasyPaisa (demo)', icon: Wallet, note: 'Simulated wallet' },
   { id: 'cash', label: 'Pay at Pickup', icon: Banknote, note: 'Cash at the store counter' },
 ];
-
-const digits = (value) => value.replace(/\D/g, '');
 
 // Usman: checkout with the mock payment gateway. Nothing is really charged.
 function Checkout() {
@@ -28,8 +26,6 @@ function Checkout() {
   const submitting = useSelector((state) => state.orders.submitting);
 
   const [method, setMethod] = useState('card');
-  const [card, setCard] = useState({ number: '', expiry: '', cvc: '' });
-  const [wallet, setWallet] = useState('');
   const [error, setError] = useState('');
   const [placed, setPlaced] = useState(null);
 
@@ -37,24 +33,9 @@ function Checkout() {
     dispatch(fetchCart());
   }, [dispatch]);
 
-  const validate = () => {
-    if (method === 'card') {
-      if (digits(card.number).length !== 16) return 'Enter a 16-digit card number (any number works in this demo).';
-      if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(card.expiry)) return 'Enter the expiry date as MM/YY.';
-      if (digits(card.cvc).length !== 3) return 'Enter the 3-digit CVC.';
-    }
-    if ((method === 'jazzcash' || method === 'easypaisa') && !/^03\d{9}$/.test(digits(wallet))) {
-      return 'Enter your mobile number like 03001234567.';
-    }
-    return '';
-  };
-
   const handleSubmit = async (event) => {
     event.preventDefault();
-    const problem = validate();
-    setError(problem);
-    if (problem) return;
-
+    setError('');
     try {
       const order = await dispatch(createOrder({ paymentMethod: method })).unwrap();
       setPlaced(order);
@@ -115,8 +96,6 @@ function Checkout() {
     );
   }
 
-  const input = 'w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-600/15';
-
   return (
     <main className="min-h-screen bg-gray-50 px-6 py-12">
       <div className="mx-auto max-w-6xl">
@@ -162,30 +141,10 @@ function Checkout() {
 
             <AnimatePresence mode="wait">
               <motion.div key={method} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="mt-6">
-                {method === 'card' && (
-                  <div className="grid gap-4 sm:grid-cols-4">
-                    <label className="sm:col-span-2">
-                      <span className="mb-2 block text-sm font-semibold text-gray-700">Card number</span>
-                      <input className={input} inputMode="numeric" placeholder="4242 4242 4242 4242" value={card.number}
-                        onChange={(e) => setCard({ ...card, number: digits(e.target.value).slice(0, 16).replace(/(\d{4})(?=\d)/g, '$1 ') })} />
-                    </label>
-                    <label>
-                      <span className="mb-2 block text-sm font-semibold text-gray-700">Expiry</span>
-                      <input className={input} placeholder="MM/YY" value={card.expiry}
-                        onChange={(e) => setCard({ ...card, expiry: digits(e.target.value).slice(0, 4).replace(/(\d{2})(?=\d)/, '$1/') })} />
-                    </label>
-                    <label>
-                      <span className="mb-2 block text-sm font-semibold text-gray-700">CVC</span>
-                      <input className={input} inputMode="numeric" placeholder="123" value={card.cvc}
-                        onChange={(e) => setCard({ ...card, cvc: digits(e.target.value).slice(0, 3) })} />
-                    </label>
-                  </div>
-                )}
-                {(method === 'jazzcash' || method === 'easypaisa') && (
-                  <label className="block max-w-sm">
-                    <span className="mb-2 block text-sm font-semibold text-gray-700">{method === 'jazzcash' ? 'JazzCash' : 'EasyPaisa'} mobile number</span>
-                    <input className={input} inputMode="numeric" placeholder="03001234567" value={wallet} onChange={(e) => setWallet(digits(e.target.value).slice(0, 11))} />
-                  </label>
+                {method !== 'cash' && (
+                  <p className="flex items-center gap-3 rounded-xl bg-green-50 p-4 text-sm text-green-900">
+                    <ShieldCheck size={20} className="shrink-0" /> Demo payment: nothing is charged, and no card number, phone number or PIN is asked for. Never type real payment details on this site.
+                  </p>
                 )}
                 {method === 'cash' && (
                   <p className="flex items-center gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">

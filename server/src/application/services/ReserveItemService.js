@@ -11,6 +11,11 @@ const MAX_ACTIVE_HOLDS = 10;
  *
  * Every change runs inside one transaction and locks the product row first
  * (SELECT ... FOR UPDATE), so two customers can never reserve the same last item.
+ *
+ * LOCK ORDER (the same in reserve, release and cleanup, so they can never deadlock):
+ *   1. product rows, always in ascending id order
+ *   2. then reservation rows
+ * After taking a lock, always read the row again: it may have changed while we waited.
  */
 class ReserveItemService {
   constructor({ unitOfWork, repos, now = () => new Date() }) {
@@ -36,7 +41,12 @@ class ReserveItemService {
       }
 
       const expiresAt = new Date(now.getTime() + HOLD_MINUTES * 60 * 1000);
-      const existing = await repos.reservations.findActiveByUserAndProduct(userId, productId, now);
+      let existing = await repos.reservations.findActiveByUserAndProduct(userId, productId, now);
+      if (existing) {
+        // Lock the hold too (product first, hold second) and make sure checkout has not just paid for it.
+        const locked = await repos.reservations.findByIdForUpdate(existing.id);
+        existing = locked && locked.status === 'active' && new Date(locked.expiresAt) > now ? locked : null;
+      }
       let reservation;
 
       if (existing) {
@@ -64,12 +74,20 @@ class ReserveItemService {
   /** Remove a cart line and put the stock back on the shelf. */
   async release(userId, reservationId) {
     return this.unitOfWork.run(async (repos) => {
-      const reservation = await repos.reservations.findById(reservationId);
+      // 1. A first look (no lock) only tells us which product the hold belongs to.
+      const first = await repos.reservations.findById(reservationId);
+      if (!first || first.userId !== userId || first.status !== 'active') {
+        throw notFound('This item is no longer in your cart.');
+      }
+      // 2. Lock in the app-wide order: product first, then the hold.
+      const product = await repos.products.findByIdForUpdate(first.productId);
+      const reservation = await repos.reservations.findByIdForUpdate(reservationId);
+      // 3. Check again: cleanup, checkout or a second click may have handled it while we waited.
+      //    Without this, the stock could be put back on the shelf twice.
       if (!reservation || reservation.userId !== userId || reservation.status !== 'active') {
         throw notFound('This item is no longer in your cart.');
       }
-      const product = await repos.products.findByIdForUpdate(reservation.productId);
-      await repos.products.update(product.id, { quantity: product.quantity + reservation.quantity });
+      if (product) await repos.products.update(product.id, { quantity: product.quantity + reservation.quantity });
       await repos.reservations.update(reservation.id, { status: 'cancelled' });
     });
   }

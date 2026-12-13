@@ -18,14 +18,28 @@ class MysteryBoxService {
     if (!title || !String(title).trim()) throw badRequest('Give the box a name.');
     if (!Array.isArray(items) || items.length === 0) throw badRequest('Choose the products to put in the box.');
 
+    if (items.length > 50) throw badRequest('A box cannot have that many lines.');
+
+    // Merge lines that name the same product (2 + 3 becomes 5), so stock is checked against the real total.
+    const wanted = new Map();
+    for (const line of items) {
+      const productId = line && line.productId;
+      const quantity = Number(line && line.quantity);
+      if (typeof productId !== 'string' || !productId || !Number.isInteger(quantity) || quantity < 1) {
+        throw badRequest('Each box item needs a product and a whole-number quantity.');
+      }
+      wanted.set(productId, (wanted.get(productId) || 0) + quantity);
+    }
+    const productIds = [...wanted.keys()].sort(); // always lock products in the same order
+
     return this.unitOfWork.run(async (repos) => {
       const selection = [];
-      for (const { productId, quantity } of items) {
+      for (const productId of productIds) {
         const product = await repos.products.findByIdForUpdate(productId);
         if (!product || !product.isActive || product.storeId !== storeId) {
           throw badRequest('You can only add products from your own store.');
         }
-        selection.push({ product, quantity: Number(quantity) });
+        selection.push({ product, quantity: wanted.get(productId) });
       }
 
       const box = generateMysteryBox(selection, this.now());
@@ -42,7 +56,8 @@ class MysteryBoxService {
       const box = await repos.boxes.findByIdForUpdate(boxId);
       if (!box || box.storeId !== storeId) throw notFound('Box not found.');
       if (box.status !== 'available') throw conflict('This box has already been sold.');
-      for (const item of box.items) {
+      const items = [...box.items].sort((a, b) => (a.productId < b.productId ? -1 : 1)); // same lock order as create
+      for (const item of items) {
         const product = await repos.products.findByIdForUpdate(item.productId);
         if (product) await repos.products.update(product.id, { quantity: product.quantity + item.quantity });
       }

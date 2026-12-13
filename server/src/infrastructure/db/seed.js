@@ -7,6 +7,7 @@
  * you demo. Products expire between 1 and 70 hours after seeding.
  */
 const bcrypt = require('bcrypt');
+const { resolveDemoPasswords } = require('./demoAccounts');
 const dataSource = require('./data-source');
 const { TypeOrmUnitOfWork, makeRepositories } = require('../repositories/typeorm/TypeOrmUnitOfWork');
 const { buildServices } = require('../../application/services');
@@ -65,8 +66,8 @@ const STORES = [
 ];
 
 const CUSTOMERS = [
-  { name: 'Usman Ali', email: 'customer@example.com', password: 'customer123' },
-  { name: 'Ayesha Khan', email: 'ayesha@example.com', password: 'customer123' },
+  { name: 'Usman Ali', email: 'customer@example.com' },
+  { name: 'Ayesha Khan', email: 'ayesha@example.com' },
 ];
 
 async function seed() {
@@ -97,7 +98,9 @@ async function seed() {
     categories[c.slug] = saved.id;
   }
 
-  const ownerHash = await bcrypt.hash('owner123', 10);
+  const passwords = resolveDemoPasswords(); // from DEMO_*_PASSWORD, or random: never written in the code
+  const ownerHash = await bcrypt.hash(passwords.owner, 10);
+  const customerHash = await bcrypt.hash(passwords.customer, 10);
   const productsByStore = [];
   for (const entry of STORES) {
     const owner = await repos.users.create({ ...entry.owner, passwordHash: ownerHash, role: 'storeOwner' });
@@ -124,7 +127,7 @@ async function seed() {
 
   const customers = [];
   for (const c of CUSTOMERS) {
-    customers.push(await repos.users.create({ name: c.name, email: c.email, passwordHash: await bcrypt.hash(c.password, 10), role: 'customer' }));
+    customers.push(await repos.users.create({ name: c.name, email: c.email, passwordHash: customerHash, role: 'customer' }));
   }
 
   // Two ready-made Mystery Boxes (they take their items off the shelf)
@@ -174,8 +177,17 @@ async function seed() {
 
   console.log('Seeded ShelfLife demo data:');
   console.log(`  ${CATEGORIES.length} categories, ${STORES.length} stores, ${STORES.reduce((n, s) => n + s.products.length, 0)} products, 2 mystery boxes, ${made} past orders`);
-  console.log('  Customer login:     customer@example.com / customer123');
-  console.log('  Store owner login:  owner@shelflife.com / owner123  (also greenbasket@ and sweetspot@shelflife.com)');
+  // Passwords are printed only on a developer's own machine, never in production logs.
+  if (process.env.NODE_ENV === 'production') {
+    console.log('  Demo accounts created. Passwords come from DEMO_OWNER_PASSWORD / DEMO_CUSTOMER_PASSWORD (not printed).');
+    if (passwords.generated.owner || passwords.generated.customer) {
+      console.log('  A random password was used for one or both because the variable was not set. Run "npm run demo:passwords" to set known ones.');
+    }
+  } else {
+    console.log('  Local demo logins (shown once, only on this machine):');
+    console.log(`    Customer:    customer@example.com / ${passwords.customer}`);
+    console.log(`    Store owner: owner@shelflife.com / ${passwords.owner}  (also greenbasket@ and sweetspot@shelflife.com)`);
+  }
   await dataSource.destroy();
 }
 

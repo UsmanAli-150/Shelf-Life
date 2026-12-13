@@ -58,27 +58,35 @@ npm run dev        # open http://localhost:5173
 
 The client forwards every `/api` request to the server on port 5000, so no extra setup is needed.
 
-### Demo logins (after `npm run seed`)
+### Demo logins (no password is written in this repository)
 
-| Role | Email | Password |
-|---|---|---|
-| Customer | customer@example.com | customer123 |
-| Customer | ayesha@example.com | customer123 |
-| Store owner (Daily Bake Bakery) | owner@shelflife.com | owner123 |
-| Store owner (Green Basket Store) | greenbasket@shelflife.com | owner123 |
-| Store owner (Sweet Spot Patisserie) | sweetspot@shelflife.com | owner123 |
+The seed creates 3 store owners and 2 customers (`owner@shelflife.com`, `greenbasket@shelflife.com`,
+`sweetspot@shelflife.com`, `customer@example.com`, `ayesha@example.com`). Their passwords are **not** in the code:
 
-The login page has a **"Use demo account"** button that fills these in.
+- **On your own computer**, `npm run seed` generates random passwords and prints them once in the terminal.
+  To choose your own (12 or more characters), set `DEMO_OWNER_PASSWORD` and `DEMO_CUSTOMER_PASSWORD` before seeding.
+- **On Render**, type those two variables in the dashboard (Environment). They are never printed in the logs.
+- **To change the passwords later without deleting any data:** `npm run demo:passwords` (set both variables first).
+
 Product expiry times are set relative to when you run the seed, so run `npm run seed` again before a demo to get fresh deals.
+(`npm run seed` deletes everything in the database first.)
 
 ### Run the tests
 
 ```bash
-cd server && npm test             # 91 Jest + Supertest tests (no database needed)
+cd server && npm test             # Jest + Supertest on in-memory data (no database needed)
+cd server && TEST_DATABASE_URL=postgresql://postgres:PASSWORD@localhost:5432/shelflife_test npm run test:integration
+                                  # the PostgreSQL tests: races, deadlocks, rollbacks (DROPS every table in that
+                                  # database, so its name must contain "test")
 cd client && npm test             # Vitest + React Testing Library
 cd client && npm run lint
-cd client && npm run cy:open      # Cypress (keep both servers running)
+CYPRESS_CUSTOMER_EMAIL=... CYPRESS_CUSTOMER_PASSWORD=... npm run cy:open   # Cypress (keep both servers running)
 ```
+
+The in-memory tests cannot show row-locking or rollbacks, so `server/tests/integration/postgres.test.js` runs the
+critical scenarios on a real PostgreSQL database: 12 shoppers racing for 3 units; reserve, remove and cleanup running
+at the same time (no deadlock, and no stock created or lost); removing one hold twice at once; checkout racing cleanup;
+registration rolling back the user when the store fails; and the Mystery Box and expiry rules.
 
 ---
 
@@ -165,7 +173,8 @@ Push the project to GitHub first (make sure `server/.env` is **not** pushed: run
 **Backend and database on Render**
 1. Render dashboard → **New → Blueprint** → choose the repo. Render reads `render.yaml` and creates the PostgreSQL database and the API.
 2. When it asks for `CLIENT_ORIGIN`, enter your Vercel address (e.g. `https://shelflife-group.vercel.app`). You can fill it in after step 4 too: Render → the service → Environment.
-3. Render creates `JWT_SECRET` by itself. On every start it runs the migration, adds demo data **only if the database is empty**, then starts the API.
+3. Also type `DEMO_OWNER_PASSWORD` and `DEMO_CUSTOMER_PASSWORD` (12+ characters each) when Render asks. Never use the same ones as in any screenshot or document.
+   Render creates `JWT_SECRET` by itself. On every start it runs the migration, adds demo data **only if the database is empty**, then starts the API.
    Check it: open `https://<your-api>.onrender.com/api/ping`. It should say `pong`.
 
 **Frontend on Vercel**
@@ -202,4 +211,6 @@ All routes are under `/api`. Routes marked 🔒 need `Authorization: Bearer <tok
 
 - Payments are **mock only**: no real money is ever taken. The gateway sits behind one class (`MockPaymentGateway`), so a real one could replace it later.
 - Never commit `server/.env`. It is listed in `.gitignore`.
+- **Locking rule** (reserve, remove and cleanup all follow it, so they cannot deadlock): lock the product rows first, in ascending id order, then the reservation rows; after taking a lock, read the row again.
+- The checkout page never asks for a card number, expiry, CVC or phone number, and the login page has no ready-made passwords.
 - Product photos are from Unsplash; see `client/public/images/CREDITS.md`.

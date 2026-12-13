@@ -10,7 +10,9 @@
     "migrate": "node src/infrastructure/db/migrate.js",
     "seed": "node src/infrastructure/db/seed.js",
     "test": "jest",
-    "seed:if-empty": "node src/infrastructure/db/seed.js --if-empty"
+    "seed:if-empty": "node src/infrastructure/db/seed.js --if-empty",
+    "demo:passwords": "node src/infrastructure/db/rotateDemoPasswords.js",
+    "test:integration": "jest tests/integration --runInBand"
   },
   "jest": {
     "testEnvironment": "node",

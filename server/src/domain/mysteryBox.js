@@ -21,6 +21,12 @@ function generateMysteryBox(selection, now = new Date()) {
     throw badRequest('Choose at least one product for the box.');
   }
 
+  // The same product twice would let the stock checks below be passed twice. Merge such lines first.
+  const productIds = selection.map(({ product }) => product.id);
+  if (new Set(productIds).size !== productIds.length) {
+    throw badRequest('Each product can appear only once in a box. Increase its quantity instead.');
+  }
+
   const items = selection.map(({ product, quantity }) => {
     if (!Number.isInteger(quantity) || quantity < 1) {
       throw badRequest(`Choose a valid quantity for ${product.name}.`);

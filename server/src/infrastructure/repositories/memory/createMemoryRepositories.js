@@ -121,6 +121,10 @@ function createMemoryRepositories(seed = {}) {
     async countActiveByUser(userId, now = new Date()) {
       return db.reservations.filter((r) => r.userId === userId && isActive(r, now)).length;
     }
+    async findExpiredCandidates(now = new Date(), limit = 100) {
+      return copy(db.reservations.filter((r) => r.status === 'active' && time(r.expiresAt) <= time(now)).slice(0, limit));
+    }
+    async findByIdForUpdate(id) { return this.findById(id); }
     async findExpiredForUpdate(now = new Date(), limit = 100) {
       return copy(db.reservations.filter((r) => r.status === 'active' && time(r.expiresAt) <= time(now)).slice(0, limit));
     }

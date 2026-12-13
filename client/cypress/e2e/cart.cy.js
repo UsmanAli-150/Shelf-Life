@@ -3,8 +3,11 @@
 describe('Cart flow', () => {
   beforeEach(() => {
     // Fresh demo data, then log in as the demo customer
+    // Credentials are never written in the code. Pass them when you run Cypress:
+    //   CYPRESS_CUSTOMER_EMAIL=... CYPRESS_CUSTOMER_PASSWORD=... npx cypress run
     cy.visit('/login');
-    cy.contains('button', 'Use demo customer account').click();
+    cy.get('#email').type(Cypress.env('CUSTOMER_EMAIL'));
+    cy.get('#password').type(Cypress.env('CUSTOMER_PASSWORD'), { log: false });
     cy.contains('button', 'Login as Customer').click();
     cy.location('pathname').should('eq', '/products');
   });
@@ -27,7 +30,8 @@ describe('Cart flow', () => {
     // Pay with the mock JazzCash wallet
     cy.contains('Proceed to Checkout').click();
     cy.contains('button', 'JazzCash').click();
-    cy.get('input[placeholder="03001234567"]').type('03001234567');
+    cy.contains('Demo payment').should('be.visible'); // no card or phone fields are asked for
+    cy.get('input[placeholder="4242 4242 4242 4242"]').should('not.exist');
     cy.contains('button', /^Pay Rs\./).click();
 
     cy.contains('Order confirmed!').should('be.visible');

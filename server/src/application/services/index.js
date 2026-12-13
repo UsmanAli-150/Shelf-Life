@@ -14,7 +14,7 @@ const AnalyticsService = require('./AnalyticsService');
 function buildServices({ repos, unitOfWork, paymentGateway, now = () => new Date(), saltRounds = 10 }) {
   if (!paymentGateway) throw new Error('buildServices needs a paymentGateway');
   return {
-    users: new UserService(repos, { saltRounds }),
+    users: new UserService(repos, { saltRounds, unitOfWork }),
     reservations: new ReserveItemService({ unitOfWork, repos, now }),
     checkout: new CheckoutService({ unitOfWork, paymentGateway, now }),
     cleanup: new ReservationCleanupService({ unitOfWork, now }),

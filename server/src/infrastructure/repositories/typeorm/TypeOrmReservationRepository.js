@@ -70,6 +70,22 @@ class TypeOrmReservationRepository extends IReservationRepository {
       .getMany();
   }
 
+  async findExpiredCandidates(now = new Date(), limit = 100) {
+    // A plain read: nothing is locked here, so it can never take part in a lock cycle.
+    return this.manager
+      .createQueryBuilder('Reservation', 'r')
+      .where("r.status = 'active'")
+      .andWhere('r.expires_at <= :now', { now })
+      .orderBy('r.expires_at', 'ASC')
+      .limit(limit)
+      .getMany();
+  }
+
+  async findByIdForUpdate(id) {
+    if (!isUuid(id)) return null;
+    return this.query().where('r.id = :id', { id }).setLock('pessimistic_write', undefined, ['r']).getOne();
+  }
+
   async update(id, patch) {
     await this.manager.update('Reservation', { id }, patch);
     return this.findById(id);

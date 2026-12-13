@@ -2,16 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Mail, Lock, Eye, EyeOff, LoaderCircle, Zap } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, LoaderCircle } from 'lucide-react';
 
 import AuthShell from '../components/ui/AuthShell';
 import { loginUser, clearAuthError } from '../features/auth/authSlice';
-
-// Demo accounts from `npm run seed` in the server folder
-const DEMO = {
-  customer: { email: 'customer@example.com', password: 'customer123' },
-  owner: { email: 'owner@shelflife.com', password: 'owner123' },
-};
 
 export default function Login() {
   const dispatch = useDispatch();
@@ -47,11 +41,6 @@ export default function Login() {
   const handleLogin = (e) => {
     e.preventDefault();
     dispatch(loginUser({ email: email.trim(), password }));
-  };
-
-  const fillDemo = () => {
-    setEmail(DEMO[role].email);
-    setPassword(DEMO[role].password);
   };
 
   const loading = status === 'loading';
@@ -102,10 +91,6 @@ export default function Login() {
         <button type="submit" disabled={loading} className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-green-800 py-3 font-semibold text-white hover:bg-green-900 disabled:opacity-60">
           {loading && <LoaderCircle size={18} className="animate-spin" />}
           Login as {role === 'owner' ? 'Owner' : 'Customer'}
-        </button>
-
-        <button type="button" onClick={fillDemo} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-green-300 py-2.5 text-sm font-semibold text-green-800 hover:bg-green-50">
-          <Zap size={16} /> Use demo {role === 'owner' ? 'owner' : 'customer'} account
         </button>
       </form>
 

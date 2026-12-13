@@ -25,6 +25,12 @@ services:
         generateValue: true
       - key: CLIENT_ORIGIN
         sync: false
+      # Demo account passwords: type strong ones (12+ characters) in the Render dashboard.
+      # They are never written in the code or the README.
+      - key: DEMO_OWNER_PASSWORD
+        sync: false
+      - key: DEMO_CUSTOMER_PASSWORD
+        sync: false
 
 databases:
   - name: shelflife-group-db
