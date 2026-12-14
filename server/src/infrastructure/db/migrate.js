@@ -1,5 +1,5 @@
 // npm run migrate          -> applies every new migration
-// node src/db/migrate.js --revert -> undoes the last one
+// node src/infrastructure/db/migrate.js --revert -> undoes the last one
 const dataSource = require('./data-source');
 
 (async () => {

@@ -14,6 +14,7 @@ module.exports = new EntitySchema({
     items: { type: 'jsonb' }, // [{ productId, name, imageUrl, quantity, unitPrice, weightGrams }]
     status: { type: 'varchar', length: 12, default: 'available' }, // available | sold
     buyerId: { name: 'buyer_id', type: 'uuid', nullable: true },
+    expiresAt: { name: 'expires_at', type: 'timestamptz' }, // earliest expiry of the food inside
     createdAt: { name: 'created_at', type: 'timestamptz', createDate: true },
     soldAt: { name: 'sold_at', type: 'timestamptz', nullable: true },
   },

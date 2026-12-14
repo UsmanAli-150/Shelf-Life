@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import { fetchCustomerOrders, submitCustomerOrder } from '../../services/orderService';
+import { fetchCustomerOrders, submitCustomerOrder } from './orderService';
 import { clearCart } from '../cart/cartSlice';
 import { logout } from '../auth/authSlice';
 

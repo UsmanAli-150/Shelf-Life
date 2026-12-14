@@ -9,7 +9,6 @@
  * WARNING: this suite DROPS every table in that database, so the database name must contain "test".
  */
 require('reflect-metadata');
-const path = require('path');
 const bcrypt = require('bcrypt');
 const { DataSource } = require('typeorm');
 const entities = require('../../src/infrastructure/db/entities');
@@ -36,7 +35,11 @@ suite('PostgreSQL: critical scenarios', () => {
       url: URL_,
       ssl: process.env.TEST_DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
       entities,
-      migrations: [path.join(__dirname, '../../src/infrastructure/db/migrations/*.js')],
+      // listed one by one (like data-source.js), so it also works in a folder such as 'Project (1)'
+      migrations: [
+        require('../../src/infrastructure/db/migrations/1765400000000-InitialSchema'),
+        require('../../src/infrastructure/db/migrations/1766000000000-BoxExpiry'),
+      ],
       migrationsTableName: 'migrations',
       synchronize: false,
       extra: { max: 30 },
@@ -214,5 +217,106 @@ suite('PostgreSQL: critical scenarios', () => {
       services.inventory.update(store.id, product.id, { expiresAt: new Date(Date.now() - HOUR).toISOString() }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(services.inventory.update(store.id, product.id, { expiresAt: null })).rejects.toMatchObject({ status: 400 });
+  });
+  // ---- Round 3 (14 December): stock and expiry fixes -------------------------------------
+  test('owner saves the stock while 10 shoppers reserve: refused (409) or applied, never stock from nowhere', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      await ds.query('TRUNCATE order_items, orders, mystery_boxes, reservations, products, categories, stores, users RESTART IDENTITY CASCADE');
+      const { store, product } = await makeShop(10);
+      const shoppers = await Promise.all(Array.from({ length: 10 }, () => makeUser()));
+      const ownerSave = services.inventory.update(store.id, product.id, { quantity: 20, expectedQuantity: 10 });
+      const results = await Promise.allSettled([ownerSave, ...shoppers.map((u) => services.reservations.reserve(u.id, product.id, 1))]);
+      expectOnlyBusinessErrors(results);
+      const total = (await shelf(product.id)) + (await activeUnits(product.id));
+      if (results[0].status === 'fulfilled') expect(total).toBe(20);
+      else {
+        expect(results[0].reason).toMatchObject({ status: 409 });
+        expect(total).toBe(10);
+      }
+    }
+  });
+
+  test('owner deletes a product while shoppers reserve and pay: no deadlock, no hold left, nothing sold after', async () => {
+    const { store, product } = await makeShop(20);
+    const shoppers = await Promise.all(Array.from({ length: 8 }, () => makeUser()));
+    for (const u of shoppers.slice(0, 4)) await services.reservations.reserve(u.id, product.id, 1);
+    const work = [
+      ...shoppers.slice(0, 4).map((u) => services.checkout.checkout(u.id, { paymentMethod: 'cash' })),
+      ...shoppers.slice(4).map((u) => services.reservations.reserve(u.id, product.id, 1)),
+      services.inventory.remove(store.id, product.id),
+    ];
+    const results = await Promise.allSettled(work);
+    expectOnlyBusinessErrors(results);
+    expect(results[results.length - 1].status).toBe('fulfilled');
+    expect(await activeUnits(product.id)).toBe(0);
+    const [{ n: sold }] = await ds.query('SELECT COALESCE(SUM(quantity), 0)::int AS n FROM order_items WHERE product_id = $1', [product.id]);
+    expect((await shelf(product.id)) + sold).toBe(20); // every unit is either sold or back in the (hidden) stock
+  });
+
+  test('checkout racing the owner deleting the product, 15 rounds: never a deadlock', async () => {
+    for (let round = 0; round < 15; round += 1) {
+      await ds.query('TRUNCATE order_items, orders, mystery_boxes, reservations, products, categories, stores, users RESTART IDENTITY CASCADE');
+      const { store, product } = await makeShop(5);
+      const user = await makeUser();
+      await services.reservations.reserve(user.id, product.id, 1);
+      const results = await Promise.allSettled([
+        services.checkout.checkout(user.id, { paymentMethod: 'cash' }),
+        services.inventory.remove(store.id, product.id),
+        services.reservations.reserve(user.id, product.id, 1),
+      ]);
+      expectOnlyBusinessErrors(results);
+      expect(await activeUnits(product.id)).toBe(0);
+    }
+  });
+
+  test('a hold ends when the food expires, so it can never be paid for', async () => {
+    const { product } = await makeShop(5);
+    await ds.query("UPDATE products SET expires_at = now() + interval '2 seconds' WHERE id = $1", [product.id]);
+    const user = await makeUser();
+    await services.reservations.reserve(user.id, product.id, 1);
+    await new Promise((resolve) => setTimeout(resolve, 2300));
+    await expect(services.checkout.checkout(user.id, { paymentMethod: 'cash' })).rejects.toMatchObject({ status: 400 });
+    expect(await services.cleanup.runOnce()).toBe(1);
+    expect(await shelf(product.id)).toBe(5);
+  });
+
+  test('a Mystery Box whose food expired is not listed and cannot be bought', async () => {
+    const { store, product } = await makeShop(5);
+    const box = await services.boxes.create(store.id, { title: 'Box', items: [{ productId: product.id, quantity: 2 }] });
+    expect(new Date(box.expiresAt).getTime()).toBe(new Date(product.expiresAt).getTime());
+    expect(await repos.boxes.listAvailable(new Date())).toHaveLength(1);
+
+    await ds.query("UPDATE mystery_boxes SET expires_at = now() - interval '1 minute' WHERE id = $1", [box.id]);
+    expect(await repos.boxes.listAvailable(new Date())).toHaveLength(0);
+    const user = await makeUser();
+    await expect(services.boxes.buy(user.id, box.id, { paymentMethod: 'cash' })).rejects.toMatchObject({ status: 409 });
+  });
+
+  // Keep this test LAST: it rebuilds the schema to check the migration on a database that already has boxes.
+  test('migration: boxes that existed before the expiry column get the earliest expiry of their items', async () => {
+    await ds.dropDatabase();
+    const InitialSchema = require('../../src/infrastructure/db/migrations/1765400000000-InitialSchema');
+    const BoxExpiry = require('../../src/infrastructure/db/migrations/1766000000000-BoxExpiry');
+    const runner = ds.createQueryRunner();
+    await new InitialSchema().up(runner);
+    const [owner] = await runner.query("INSERT INTO users (name, email, password_hash, role) VALUES ('O', 'o@test.com', 'x', 'storeOwner') RETURNING id");
+    const [store] = await runner.query("INSERT INTO stores (owner_id, name, area) VALUES ($1, 'S', 'A') RETURNING id", [owner.id]);
+    await runner.query("INSERT INTO categories (name, slug) VALUES ('Bakery', 'bakery')");
+    const insertProduct = (hours) => runner.query(
+      "INSERT INTO products (store_id, category_id, name, original_price, quantity, weight_grams, expires_at) VALUES ($1, 1, 'P', 100, 1, 100, now() + ($2 || ' hours')::interval) RETURNING id, expires_at",
+      [store.id, String(hours)],
+    );
+    const [[soon], [later]] = [await insertProduct(3), await insertProduct(30)];
+    const items = JSON.stringify([{ productId: later.id, quantity: 1 }, { productId: soon.id, quantity: 1 }]);
+    await runner.query("INSERT INTO mystery_boxes (store_id, title, price, worth, item_count, weight_grams, items) VALUES ($1, 'Old box', 50, 100, 2, 200, $2)", [store.id, items]);
+
+    await new BoxExpiry().up(runner);
+    const [box] = await runner.query('SELECT expires_at FROM mystery_boxes');
+    expect(new Date(box.expires_at).getTime()).toBe(new Date(soon.expires_at).getTime());
+    await runner.release();
+
+    // put the schema back the normal way for any later run
+    await ds.dropDatabase();
+    await ds.runMigrations();
   });
 });

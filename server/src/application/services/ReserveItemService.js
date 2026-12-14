@@ -12,7 +12,7 @@ const MAX_ACTIVE_HOLDS = 10;
  * Every change runs inside one transaction and locks the product row first
  * (SELECT ... FOR UPDATE), so two customers can never reserve the same last item.
  *
- * LOCK ORDER (the same in reserve, release and cleanup, so they can never deadlock):
+ * LOCK ORDER (the same in reserve, release, cleanup, checkout and the owner's edit/delete, so they can never deadlock):
  *   1. product rows, always in ascending id order
  *   2. then reservation rows
  * After taking a lock, always read the row again: it may have changed while we waited.
@@ -40,7 +40,9 @@ class ReserveItemService {
         throw badRequest(product.quantity === 0 ? 'Sorry, this product is sold out.' : `Only ${product.quantity} left.`);
       }
 
-      const expiresAt = new Date(now.getTime() + HOLD_MINUTES * 60 * 1000);
+      // A hold lasts 15 minutes, but never longer than the food itself: an item that expires
+      // while it sits in a cart simply drops out of the cart (and cannot be paid for).
+      const expiresAt = new Date(Math.min(now.getTime() + HOLD_MINUTES * 60 * 1000, new Date(product.expiresAt).getTime()));
       let existing = await repos.reservations.findActiveByUserAndProduct(userId, productId, now);
       if (existing) {
         // Lock the hold too (product first, hold second) and make sure checkout has not just paid for it.
@@ -52,7 +54,9 @@ class ReserveItemService {
       if (existing) {
         const total = existing.quantity + quantity;
         if (total > MAX_UNITS_PER_PRODUCT) throw badRequest(`You can hold at most ${MAX_UNITS_PER_PRODUCT} of one product.`);
-        reservation = await repos.reservations.update(existing.id, { quantity: total, expiresAt });
+        // Keep the ORIGINAL end time. Extending it would let a customer keep stock forever
+        // by adding one more unit every 14 minutes.
+        reservation = await repos.reservations.update(existing.id, { quantity: total });
       } else {
         const active = await repos.reservations.countActiveByUser(userId, now);
         if (active >= MAX_ACTIVE_HOLDS) throw badRequest(`Your cart is full (${MAX_ACTIVE_HOLDS} items).`);

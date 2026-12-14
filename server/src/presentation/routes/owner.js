@@ -38,13 +38,13 @@ module.exports = function ownerRoutes({ repos, services }) {
     res.json({ success: true, message: 'Product deleted' });
   });
 
-  // Mystery Rescue Boxes
+  // Mystery Boxes
   router.get('/mystery-boxes', async (req, res) => {
     res.json({ success: true, boxes: await repos.boxes.listByStore(req.store.id) });
   });
   router.post('/mystery-boxes', async (req, res) => {
     const box = await services.boxes.create(req.store.id, req.body || {});
-    res.status(201).json({ success: true, message: 'Mystery Rescue Box created successfully', mysteryBox: box });
+    res.status(201).json({ success: true, message: 'Mystery Box created successfully', mysteryBox: box });
   });
   router.delete('/mystery-boxes/:id', async (req, res) => {
     await services.boxes.remove(req.store.id, req.params.id);

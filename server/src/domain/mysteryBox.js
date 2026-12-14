@@ -61,7 +61,10 @@ function generateMysteryBox(selection, now = new Date()) {
   const price = Math.max(50, Math.floor((worth * BOX_PRICE_SHARE) / 10) * 10);
   const weightGrams = items.reduce((sum, item) => sum + (item.weightGrams || 0) * item.quantity, 0);
 
-  return { items, itemCount, worth, price, weightGrams };
+  // The box can only be sold while ALL the food inside is still good
+  const expiresAt = new Date(Math.min(...selection.map(({ product }) => new Date(product.expiresAt).getTime())));
+
+  return { items, itemCount, worth, price, weightGrams, expiresAt };
 }
 
 module.exports = { generateMysteryBox, MIN_ITEMS, MAX_ITEMS, BOX_PRICE_SHARE };

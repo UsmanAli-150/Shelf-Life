@@ -44,6 +44,12 @@ class IReservationRepository {
   /** One hold, locked (FOR UPDATE). Always lock the product row BEFORE the hold row. */
   async findByIdForUpdate(id) { throw notImplemented('IReservationRepository', 'findByIdForUpdate'); }
 
+  /**
+   * Every hold still marked 'active' on one product (any customer), locked.
+   * Used when the owner deletes a product. Lock the product row FIRST.
+   */
+  async findActiveByProductForUpdate(productId) { throw notImplemented('IReservationRepository', 'findActiveByProductForUpdate'); }
+
   async update(id, patch) { throw notImplemented('IReservationRepository', 'update'); }
 }
 

@@ -1,4 +1,4 @@
-const { badRequest, notFound } = require('../../domain/errors');
+const { badRequest, notFound, conflict } = require('../../domain/errors');
 const { toProductView } = require('./productView');
 
 const MAX_EXPIRY_DAYS = 30;
@@ -35,6 +35,12 @@ function readProductInput(body, { partial = false } = {}) {
     if (!Number.isInteger(qty) || qty < 0) throw badRequest('Stock must be 0 or more.');
     data.quantity = qty;
   }
+  // The stock the edit form showed when it was opened (see InventoryService.update)
+  if (body.expectedQuantity !== undefined) {
+    const expected = Number(body.expectedQuantity);
+    if (!Number.isInteger(expected) || expected < 0) throw badRequest('expectedQuantity must be 0 or more.');
+    data.expectedQuantity = expected;
+  }
   if (body.weightGrams !== undefined) {
     const grams = Number(body.weightGrams);
     if (!Number.isInteger(grams) || grams <= 0) throw badRequest('Weight must be a whole number of grams.');
@@ -54,8 +60,9 @@ function readProductInput(body, { partial = false } = {}) {
 
 /** The store owner's product management (Bia's /owner/products endpoints). */
 class InventoryService {
-  constructor({ repos, now = () => new Date() }) {
+  constructor({ repos, unitOfWork, now = () => new Date() }) {
     this.repos = repos;
+    this.unitOfWork = unitOfWork;
     this.now = now;
   }
 
@@ -72,22 +79,55 @@ class InventoryService {
     return toProductView(product, this.now());
   }
 
+  /**
+   * Changes a product. Runs in one transaction with the product row locked, so a customer
+   * reserving at the same moment waits instead of being overwritten.
+   *
+   * Stock safety: the edit form sends `expectedQuantity` (the stock it showed when it was
+   * opened) together with a new `quantity`. If customers reserved or bought some units
+   * meanwhile, the real stock no longer matches and the change is refused (409), instead of
+   * silently putting the reserved units back on the shelf.
+   */
   async update(storeId, productId, body) {
-    const product = await this.repos.products.findById(productId);
-    if (!product || product.storeId !== storeId || !product.isActive) throw notFound('Product not found.');
     const data = readProductInput(body, { partial: true });
-    if (data.expiresAt !== undefined) assertExpiry(data.expiresAt, this.now());
-    if (data.categoryId !== undefined && !(await this.repos.categories.findById(data.categoryId))) {
-      throw badRequest('Category not found.');
-    }
-    return toProductView(await this.repos.products.update(productId, data), this.now());
+    const { expectedQuantity, ...changes } = data;
+
+    return this.unitOfWork.run(async (repos) => {
+      const product = await repos.products.findByIdForUpdate(productId);
+      if (!product || product.storeId !== storeId || !product.isActive) throw notFound('Product not found.');
+
+      if (changes.quantity !== undefined && expectedQuantity !== undefined && expectedQuantity !== product.quantity) {
+        throw conflict(
+          `The stock changed while you were editing (customers reserved or bought some). It is now ${product.quantity}. Close the form, check the stock and try again.`,
+        );
+      }
+      // The edit form always sends the expiry back. Check it only when the owner really changed it
+      // (the form works in whole minutes, so a difference under a minute counts as "unchanged").
+      // Otherwise an expired product could never get a new price or stock.
+      const expiryChanged = changes.expiresAt !== undefined
+        && Math.abs(changes.expiresAt.getTime() - new Date(product.expiresAt).getTime()) >= 60 * 1000;
+      if (expiryChanged) assertExpiry(changes.expiresAt, this.now());
+      if (changes.categoryId !== undefined && !(await repos.categories.findById(changes.categoryId))) {
+        throw badRequest('Category not found.');
+      }
+      return toProductView(await repos.products.update(productId, changes), this.now());
+    });
   }
 
-  /** Soft delete: the product disappears from the shop but old orders keep their history. */
+  /**
+   * Soft delete: the product disappears from the shop but old orders keep their history.
+   * Customers who had it in their cart lose that cart line, so nobody can pay for it afterwards.
+   * Lock order (as everywhere): the product row first, then its holds.
+   */
   async remove(storeId, productId) {
-    const product = await this.repos.products.findById(productId);
-    if (!product || product.storeId !== storeId || !product.isActive) throw notFound('Product not found.');
-    await this.repos.products.update(productId, { isActive: false });
+    return this.unitOfWork.run(async (repos) => {
+      const product = await repos.products.findByIdForUpdate(productId);
+      if (!product || product.storeId !== storeId || !product.isActive) throw notFound('Product not found.');
+      const holds = await repos.reservations.findActiveByProductForUpdate(productId);
+      const heldUnits = holds.reduce((sum, r) => sum + r.quantity, 0);
+      for (const hold of holds) await repos.reservations.update(hold.id, { status: 'cancelled' });
+      await repos.products.update(productId, { isActive: false, quantity: product.quantity + heldUnits });
+    });
   }
 }
 

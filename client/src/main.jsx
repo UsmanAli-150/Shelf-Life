@@ -4,8 +4,8 @@ import { BrowserRouter } from 'react-router-dom';
 import { Provider } from 'react-redux';
 
 import { store } from './app/store';
-import { ToastProvider } from './components/ui/Toaster';
-import App from './App.jsx';
+import { ToastProvider } from './shared/ui/Toaster';
+import App from './app/App.jsx';
 import './index.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(

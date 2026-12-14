@@ -86,6 +86,16 @@ class TypeOrmReservationRepository extends IReservationRepository {
     return this.query().where('r.id = :id', { id }).setLock('pessimistic_write', undefined, ['r']).getOne();
   }
 
+  async findActiveByProductForUpdate(productId) {
+    if (!isUuid(productId)) return [];
+    return this.query()
+      .where('r.product_id = :productId', { productId })
+      .andWhere("r.status = 'active'")
+      .orderBy('r.id', 'ASC')
+      .setLock('pessimistic_write', undefined, ['r'])
+      .getMany();
+  }
+
   async update(id, patch) {
     await this.manager.update('Reservation', { id }, patch);
     return this.findById(id);

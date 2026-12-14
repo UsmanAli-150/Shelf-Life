@@ -3,7 +3,7 @@ const { badRequest, notFound, conflict } = require('../../domain/errors');
 const { PAYMENT_METHODS, pickupCode } = require('./CheckoutService');
 
 /**
- * Creating, selling and removing Mystery Rescue Boxes.
+ * Creating, selling and removing Mystery Boxes.
  * The items go into the box straight away, so they leave the shelf.
  */
 class MysteryBoxService {
@@ -73,6 +73,8 @@ class MysteryBoxService {
       const box = await repos.boxes.findByIdForUpdate(boxId);
       if (!box) throw notFound('Box not found.');
       if (box.status !== 'available') throw conflict('Sorry, someone else just bought this box.');
+      // The food inside must still be good at the moment of buying
+      if (new Date(box.expiresAt) <= this.now()) throw conflict('Sorry, this box has expired and can no longer be bought.');
 
       const payment = await this.paymentGateway.charge({ amount: box.price, method: paymentMethod });
       const order = await repos.orders.create(
@@ -95,6 +97,7 @@ class MysteryBoxService {
       weightGrams: box.weightGrams,
       status: box.status,
       createdAt: box.createdAt,
+      expiresAt: box.expiresAt,
       store: box.store ? { id: box.store.id, name: box.store.name, area: box.store.area } : null,
     };
   }

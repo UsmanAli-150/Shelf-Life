@@ -2,7 +2,7 @@ import { render } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { makeStore } from '../app/store';
-import { ToastProvider } from '../components/ui/Toaster';
+import { ToastProvider } from '../shared/ui/Toaster';
 
 /** Renders a page with a fresh Redux store, a router and toasts. */
 export function renderWithStore(ui, { route = '/', preloadedState } = {}) {

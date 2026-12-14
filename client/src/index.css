@@ -9,17 +9,17 @@ html {
 }
 
 body {
-  background: #fafbf7;
-  color: #1f2937;
+  background: var(--color-gray-50);
+  color: var(--color-gray-800);
   -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
-  background: #d9f99d;
+  background: var(--color-lime-200);
 }
 
 :focus-visible {
-  outline: 3px solid #84cc16;
+  outline: 3px solid var(--color-lime-500);
   outline-offset: 2px;
 }
 

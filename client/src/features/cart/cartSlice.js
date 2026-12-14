@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import { getCart, requestProductReservation, releaseReservation } from '../../services/cartService';
+import { getCart, requestProductReservation, releaseReservation } from './cartService';
 import { logout } from '../auth/authSlice';
 
 // Ibtisaam: the cart. The server is the source of truth, so the cart

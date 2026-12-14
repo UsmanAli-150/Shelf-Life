@@ -79,6 +79,21 @@ describe('Product updates check the expiry date', () => {
     }
   });
 
+  test('an expired product can still get a new price when its expiry is left unchanged', async () => {
+    const ctx = buildTestApp();
+    const muffins = ctx.db.products.find((p) => p.id === PRODUCTS.oldMuffins);
+    // the edit form sends the old expiry back, rounded to the minute
+    const sameMinute = new Date(Math.floor(new Date(muffins.expiresAt).getTime() / 60000) * 60000).toISOString();
+    const product = await ctx.services.inventory.update(ctx.ids.storeId, PRODUCTS.oldMuffins, { originalPrice: 250, expiresAt: sameMinute });
+    expect(product.originalPrice).toBe(250);
+  });
+
+  test('but moving an expired product to another past date is still refused', async () => {
+    const ctx = buildTestApp();
+    const earlier = new Date(ctx.now().getTime() - 5 * HOUR).toISOString();
+    await expect(ctx.services.inventory.update(ctx.ids.storeId, PRODUCTS.oldMuffins, { expiresAt: earlier })).rejects.toMatchObject({ status: 400 });
+  });
+
   test('accepts a date in the next 30 days', async () => {
     const ctx = buildTestApp();
     const good = new Date(ctx.now().getTime() + 5 * HOUR).toISOString();

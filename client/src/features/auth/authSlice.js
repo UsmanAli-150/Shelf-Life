@@ -1,6 +1,6 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import * as authService from '../../services/authService';
-import { getToken, setToken } from '../../services/api';
+import * as authService from './authService';
+import { getToken, setToken } from '../../shared/lib/api';
 
 // Ibtisaam: who is logged in. The JWT is kept in localStorage so a page refresh keeps you signed in.
 export const loginUser = createAsyncThunk('auth/login', async ({ email, password }, { rejectWithValue }) => {

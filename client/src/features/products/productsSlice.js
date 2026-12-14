@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import { fetchProducts as fetchProductsApi, fetchCategories as fetchCategoriesApi } from '../../services/productService';
+import { fetchProducts as fetchProductsApi, fetchCategories as fetchCategoriesApi } from './productService';
 
 // Products and categories from the API (createAsyncThunk)
 export const fetchProducts = createAsyncThunk('products/fetch', async (filters, { rejectWithValue }) => {

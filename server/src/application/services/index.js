@@ -19,7 +19,7 @@ function buildServices({ repos, unitOfWork, paymentGateway, now = () => new Date
     checkout: new CheckoutService({ unitOfWork, paymentGateway, now }),
     cleanup: new ReservationCleanupService({ unitOfWork, now }),
     boxes: new MysteryBoxService({ unitOfWork, repos, paymentGateway, now }),
-    inventory: new InventoryService({ repos, now }),
+    inventory: new InventoryService({ repos, unitOfWork, now }),
     analytics: new AnalyticsService({ repos, now }),
   };
 }

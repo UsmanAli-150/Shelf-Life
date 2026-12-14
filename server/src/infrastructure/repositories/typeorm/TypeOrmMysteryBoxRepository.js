@@ -12,8 +12,12 @@ class TypeOrmMysteryBoxRepository extends IMysteryBoxRepository {
     return this.manager.createQueryBuilder('MysteryBox', 'b').innerJoinAndSelect('b.store', 's');
   }
 
-  async listAvailable() {
-    return this.query().where("b.status = 'available'").orderBy('b.created_at', 'DESC').getMany();
+  async listAvailable(now = new Date()) {
+    return this.query()
+      .where("b.status = 'available'")
+      .andWhere('b.expires_at > :now', { now })
+      .orderBy('b.created_at', 'DESC')
+      .getMany();
   }
 
   async listByStore(storeId) {

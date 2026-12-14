@@ -125,6 +125,9 @@ function createMemoryRepositories(seed = {}) {
       return copy(db.reservations.filter((r) => r.status === 'active' && time(r.expiresAt) <= time(now)).slice(0, limit));
     }
     async findByIdForUpdate(id) { return this.findById(id); }
+    async findActiveByProductForUpdate(productId) {
+      return copy(db.reservations.filter((r) => r.productId === productId && r.status === 'active').map(reservationView));
+    }
     async findExpiredForUpdate(now = new Date(), limit = 100) {
       return copy(db.reservations.filter((r) => r.status === 'active' && time(r.expiresAt) <= time(now)).slice(0, limit));
     }
@@ -198,7 +201,9 @@ function createMemoryRepositories(seed = {}) {
   const boxView = (b) => b && { ...b, store: db.stores.find((s) => s.id === b.storeId) };
 
   class Boxes extends IMysteryBoxRepository {
-    async listAvailable() { return copy(db.boxes.filter((b) => b.status === 'available').map(boxView)); }
+    async listAvailable(now = new Date()) {
+      return copy(db.boxes.filter((b) => b.status === 'available' && time(b.expiresAt) > time(now)).map(boxView));
+    }
     async listByStore(storeId) { return copy(db.boxes.filter((b) => b.storeId === storeId).map(boxView)); }
     async findById(id) { return copy(boxView(db.boxes.find((b) => b.id === id)) || null); }
     async findByIdForUpdate(id) { return this.findById(id); }

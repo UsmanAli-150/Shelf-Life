@@ -3,12 +3,12 @@ const authMiddleware = require('../middleware/authMiddleware');
 const roleMiddleware = require('../middleware/roleMiddleware');
 const MysteryBoxService = require('../../application/services/MysteryBoxService');
 
-// Customer side of Mystery Rescue Boxes: browse (contents hidden) and buy (contents revealed)
-module.exports = function mysteryBoxRoutes({ repos, services }) {
+// Customer side of Mystery Boxes: browse (contents hidden) and buy (contents revealed)
+module.exports = function mysteryBoxRoutes({ repos, services, now }) {
   const router = express.Router();
 
   router.get('/', async (req, res) => {
-    const boxes = (await repos.boxes.listAvailable()).map(MysteryBoxService.publicView);
+    const boxes = (await repos.boxes.listAvailable(now())).map(MysteryBoxService.publicView);
     res.json({ success: true, count: boxes.length, boxes });
   });
 

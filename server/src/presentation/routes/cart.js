@@ -18,7 +18,7 @@ module.exports = function cartRoutes({ services }) {
     const { productId, quantity = 1 } = req.body || {};
     if (!productId) return res.status(400).json({ success: false, message: 'productId is required' });
     const line = await services.reservations.reserve(req.user.id, productId, Number(quantity));
-    res.status(201).json({ success: true, message: 'Reserved for 15 minutes', item: line });
+    res.status(201).json({ success: true, message: 'Reserved. Pay before the timer runs out (at most 15 minutes).', item: line });
   });
 
   // DELETE /api/cart/:reservationId

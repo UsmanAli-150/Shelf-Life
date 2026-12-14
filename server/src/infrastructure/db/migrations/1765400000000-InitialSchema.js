@@ -1,6 +1,6 @@
 /**
  * Creates every ShelfLife table (Sania).
- * Run with: npm run migrate     Undo with: node src/db/migrate.js --revert
+ * Run with: npm run migrate     Undo with: node src/infrastructure/db/migrate.js --revert
  */
 module.exports = class InitialSchema1765400000000 {
   name = 'InitialSchema1765400000000';
